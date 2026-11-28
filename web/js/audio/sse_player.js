@@ -9,10 +9,16 @@ var AudioSsePlayer = /** @class */ (function () {
         this.Queue = [];
         this.SourceBuffer = null;
         this.EventSource = null;
-        this.MediaSource = new MediaSource();
+        this.OnFatal = null;
+        this.Failed = false;
+        var MediaSourceImpl = window.MediaSource || window.ManagedMediaSource;
+        this.MediaSource = new MediaSourceImpl();
         this.AudioElement = new Audio();
         this.AudioElement.autoplay = true;
         this.AudioElement.playsInline = true;
+        // Required for ManagedMediaSource (iOS 17.1+) to open.
+        this.AudioElement.disableRemotePlayback = true;
+        this.AudioElement.addEventListener('error', this.Fail.bind(this, "audio element error"));
         this.ObjectUrl = URL.createObjectURL(this.MediaSource);
         this.AudioElement.src = this.ObjectUrl;
         this.MediaSource.addEventListener('sourceopen', this.OnSourceOpen.bind(this));
@@ -28,7 +34,15 @@ var AudioSsePlayer = /** @class */ (function () {
         }
         catch (err) {
             this.Logger.error("MSE source open failed:", err);
+            this.Fail(err);
         }
+    };
+    AudioSsePlayer.prototype.Fail = function (reason) {
+        if (this.Failed)
+            return;
+        this.Failed = true;
+        if (typeof this.OnFatal === 'function')
+            this.OnFatal(reason);
     };
     AudioSsePlayer.prototype.Start = function () {
         var _this = this;
@@ -79,6 +93,8 @@ var AudioSsePlayer = /** @class */ (function () {
         configurable: true
     });
     AudioSsePlayer.prototype.Reset = function () {
+        this.OnFatal = null;
+        this.Failed = true;
         if (this.EventSource) {
             this.EventSource.close();
             this.EventSource = null;
@@ -116,4 +132,55 @@ var AudioSsePlayer = /** @class */ (function () {
         }
     };
     return AudioSsePlayer;
+}());
+
+/*
+    Fallback player: plain progressive MP3 over HTTP via <audio src>.
+    Used when the browser has no usable MSE. Higher latency, but works everywhere.
+*/
+var AudioNativeMp3Player = /** @class */ (function () {
+    function AudioNativeMp3Player(logger) {
+        this.Codec = 'mp3';
+        this.Logger = logger || console;
+        this.AudioElement = new Audio();
+        this.AudioElement.preload = 'none';
+        this.AudioElement.playsInline = true;
+    }
+    AudioNativeMp3Player.CanPlay = function () {
+        try {
+            return new Audio().canPlayType('audio/mpeg') !== '';
+        }
+        catch (_a) {
+            return false;
+        }
+    };
+    AudioNativeMp3Player.prototype.Start = function () {
+        var _this = this;
+        // Cache-buster so the browser never resumes a stale buffered stream.
+        this.AudioElement.src = "/audio/mp3?t=" + Date.now();
+        this.AudioElement.play().catch(function (err) {
+            _this.Logger.warn("Audio play failed:", err);
+        });
+    };
+    Object.defineProperty(AudioNativeMp3Player.prototype, "Volume", {
+        get: function () {
+            return this.AudioElement ? this.AudioElement.volume : 1.0;
+        },
+        set: function (value) {
+            if (this.AudioElement) {
+                this.AudioElement.volume = value;
+            }
+        },
+        enumerable: false,
+        configurable: true
+    });
+    AudioNativeMp3Player.prototype.Reset = function () {
+        if (this.AudioElement) {
+            this.AudioElement.pause();
+            this.AudioElement.removeAttribute('src');
+            this.AudioElement.load(); // closes the HTTP connection
+        }
+        this.AudioElement = null;
+    };
+    return AudioNativeMp3Player;
 }());

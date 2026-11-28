@@ -93,6 +93,49 @@ router.get('/', (req, res) => {
     }
 });
 
+// Plain MP3 byte stream for browsers without usable MSE (played via <audio src>).
+router.get('/audio/mp3', (req, res) => {
+    if (!readAudioCodecFormats().mp3) {
+        res.status(400).send('codec disabled');
+        return;
+    }
+    const audioServer = require('./stream/audio.server');
+    res.status(200);
+    res.setHeader('Content-Type', 'audio/mpeg');
+    res.setHeader('Cache-Control', 'no-cache, no-store, no-transform');
+    res.setHeader('Connection', 'keep-alive');
+    res.setHeader('X-Accel-Buffering', 'no');
+    if (res.flushHeaders) res.flushHeaders();
+
+    const rawClient = {
+        SendBinary(buffer) {
+            res.write(Buffer.isBuffer(buffer) ? buffer : Buffer.from(buffer));
+        },
+        SendText(_) {
+        },
+        Destroy() {
+            try {
+                res.end();
+            } catch (_a) {
+            }
+        }
+    };
+
+    audioServer.waitUntilReady.then(() => {
+        if (!audioServer.Server) {
+            res.end();
+            return;
+        }
+        audioServer.Server.SetAudioCodec(rawClient, 'mp3');
+    }).catch(() => res.end());
+
+    req.on('close', () => {
+        if (audioServer?.Server) {
+            audioServer.Server.DestroyClient(rawClient);
+        }
+    });
+});
+
 router.get('/audio/stream', (req, res) => {
     let codec = (req.query.codec || req.query.format || 'opus').toString().toLowerCase();
     const audioCodecFormats = readAudioCodecFormats();
