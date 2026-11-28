@@ -6,6 +6,11 @@ const { spawn } = require('child_process');
 const checkFFmpeg = require('./checkFFmpeg');
 const { logError, logInfo, logWarn } = require('../console');
 const { serverConfig } = require('../server_config');
+const { EventEmitter } = require('events');
+
+// Raw s16le PCM as fed to the encoders, for plugins (e.g. level meters).
+// Only emitted while something is listening.
+const pcmEvents = new EventEmitter();
 
 let ffmpegPath = 'ffmpeg';
 let ServerInstance;
@@ -53,6 +58,9 @@ class StreamServer {
     this.StdIn.resume();
   }
   OnStdInData(buffer) {
+    if (pcmEvents.listenerCount('data') > 0) {
+      pcmEvents.emit('data', buffer, this.Channels, this.SampleRate);
+    }
     for (let codec in this.AudioCodecProvider) {
       this.AudioCodecProvider[codec].InsertData(buffer);
     }
@@ -226,5 +234,6 @@ module.exports = {
   get Server() {
     return ServerInstance;
   },
-  waitUntilReady
+  waitUntilReady,
+  pcmEvents
 };
