@@ -6,7 +6,7 @@ var codecMime = {
     opus: 'audio/webm; codecs=opus'
 };
 
-var mseFailed = false; // set when MSE playback failed at runtime; sticks for this page load
+var mseFailedCodecs = {}; // codecs whose MSE playback failed at runtime; sticks for this page load
 
 function getMediaSourceImpl() {
     return window.MediaSource || window.ManagedMediaSource || null;
@@ -14,9 +14,7 @@ function getMediaSourceImpl() {
 
 function isMseSupported(codec) {
     var impl = getMediaSourceImpl();
-    if (!impl || mseFailed)
-        return false;
-    if (forceMp3Codec && codec !== 'mp3')
+    if (!impl || mseFailedCodecs[codec])
         return false;
     var mime = codecMime[codec];
     if (!mime)
@@ -108,13 +106,14 @@ function createNativeMp3Player() {
     audioPlayer.Start();
 }
 
-function onMsePlaybackFailed(reason) {
-    console.warn("[Audio] MSE playback failed (" + reason + ") — falling back to native MP3");
-    mseFailed = true;
+function onMsePlaybackFailed(codec, reason) {
+    console.warn("[Audio] " + codec.toUpperCase() + " MSE playback failed (" + reason + ")");
+    mseFailedCodecs[codec] = true;
     destroyPlayer();
+    // syncAudioCodecDropdowns() re-picks the codec: e.g. Opus failed -> MP3 over MSE if it works.
     syncAudioCodecDropdowns();
-    if (canUseNativeMp3()) {
-        createNativeMp3Player();
+    if (isCodecPlayable(preferredAudioCodec) && createPlayer()) {
+        console.warn("[Audio] Switched to " + preferredAudioCodec.toUpperCase());
     } else {
         console.error("[Audio] No fallback available — server has MP3 disabled or browser cannot play MP3.");
         $('.playbutton').find('.fa-solid').removeClass('fa-stop').addClass('fa-play');
@@ -126,7 +125,7 @@ function createPlayer() {
         var mime = codecMime[preferredAudioCodec];
         console.log("[Audio] Playing", preferredAudioCodec.toUpperCase(), "@", getBitrate(preferredAudioCodec), "(" + mime + ")");
         audioPlayer = new AudioSsePlayer(preferredAudioCodec, mime, console);
-        audioPlayer.OnFatal = onMsePlaybackFailed;
+        audioPlayer.OnFatal = onMsePlaybackFailed.bind(null, preferredAudioCodec);
         audioPlayer.Volume = $('#volumeSlider').val();
         audioPlayer.Start();
         return true;
@@ -187,9 +186,9 @@ function onAudioCodecOptionClick(event) {
 
 function logAudioCapabilities() {
     var enabled = getEnabledFormats();
-    if (forceMp3Codec) {
+    if (preferMp3Codec) {
         var reason = isIOS ? 'iOS' : isIPadOS ? 'iPadOS' : isSafari ? 'Safari' : 'WebKit';
-        console.warn("[Audio] " + reason + " detected — forcing MP3 codec (Opus playback disabled for this browser)");
+        console.log("[Audio] " + reason + " detected — defaulting to MP3 (Opus selectable if supported)");
     }
     console.log("[Audio] Server-enabled codecs:", audioCodecSupport,
         "| Browser-MSE-supported:", { mp3: isMseSupported('mp3'), opus: isMseSupported('opus') },
@@ -197,13 +196,9 @@ function logAudioCapabilities() {
         "| Effective:", enabled,
         "| Bitrates:", window.audioBitrates || {},
         "| Default:", preferredAudioCodec,
-        "| ForceMP3:", forceMp3Codec);
+        "| PreferMP3:", preferMp3Codec);
     if (enabled.length === 0) {
-        if (forceMp3Codec && !audioCodecSupport.mp3) {
-            console.error("[Audio] No audio available — this browser requires MP3 but the server has MP3 disabled. Enable MP3 in admin setup and restart the server.");
-        } else if (forceMp3Codec && !isCodecPlayable('mp3')) {
-            console.error("[Audio] No audio available — this browser cannot play MP3.");
-        } else if (!audioCodecSupport.mp3 && !audioCodecSupport.opus) {
+        if (!audioCodecSupport.mp3 && !audioCodecSupport.opus) {
             console.error("[Audio] No audio available — both MP3 and Opus are disabled on the server. Enable at least one in admin setup and restart.");
         } else {
             console.error("[Audio] No audio available — none of the server-enabled codecs are supported by this browser.");
@@ -212,6 +207,9 @@ function logAudioCapabilities() {
 }
 
 function initAudioControls() {
+    if (preferMp3Codec && audioCodecSupport.mp3) {
+        preferredAudioCodec = 'mp3';
+    }
     $(".playbutton").off('click').on('click', onPlayButtonClick);
     $("#volumeSlider").off("input").on("input", updateVolume);
     $(document).off('click', '.audio-codec-dropdown .option', onAudioCodecOptionClick)
