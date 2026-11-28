@@ -26,16 +26,10 @@ function readAudioCodecFormats() {
 
 // Endpoints
 router.get('/', (req, res) => {
-    let requestIp = req.headers['x-forwarded-for'] || req.connection.remoteAddress;
-
-    const normalizedIp = requestIp?.replace(/^::ffff:/, '');
-    const ipList = (normalizedIp || '').split(',').map(ip => ip.trim()).filter(Boolean); // in case there are multiple IPs (proxy), we need to check all of them
-    
-    const isBanned = ipList.some(ip => serverConfig.webserver.banlist.some(banEntry => banEntry[0] === ip));
-    
-    if (isBanned) {
-        res.render('403');
-        logInfo(`Web client (${normalizedIp}) is banned`);
+    const ban = helpers.isBanned(req);
+    if (ban) {
+        res.status(403).render('403', { reason: Array.isArray(ban) ? ban[3] : null });
+        logInfo(`Web client (${helpers.getClientIp(req)}) is banned`);
         return;
     }
 
@@ -227,11 +221,11 @@ router.get('/wizard', (req, res) => {
               memoryUsage: (process.memoryUsage.rss() / 1024 / 1024).toFixed(1) + ' MB',
               memoryHeap: (process.memoryUsage().heapUsed / 1024 / 1024).toFixed(1) + ' MB',
               processUptime: formattedProcessUptime,
-              consoleOutput: logs,
               plugins: allPluginConfigs,
               enabledPlugins: updatedConfig.plugins,
               onlineUsers: dataHandler.dataToSend.users,
               connectedUsers: storage.connectedUsers,
+              connectionLog: connectionLogLines(),
               device: serverConfig.device,
               banlist: updatedConfig.webserver.banlist, // Updated banlist from the latest config
               tunerProfiles: tunerProfiles.map((profile) => ({
@@ -331,10 +325,35 @@ router.get('/kick', (req, res) => {
     }, 500);
 });
 
+router.get('/console', (req, res) => {
+    if (!req.session.isAdminAuthenticated) return res.status(403).end();
+    res.json(logs);
+});
+
+const connectionLogLines = () => {
+    const fmt = (ts) => ts ? new Date(ts).toLocaleString() : 'online';
+    return storage.connectionLog.map(e => `[${fmt(e.connected)} → ${fmt(e.disconnected)}] ${e.ip} - ${e.location}`);
+};
+
+router.get('/connectionlog.txt', (req, res) => {
+    if (!req.session.isAdminAuthenticated) return res.status(403).end();
+    res.attachment('connection-log.txt').type('text/plain; charset=utf-8').send(connectionLogLines().join('\n'));
+});
+
+router.post('/restart', (req, res) => {
+    if (!req.session.isAdminAuthenticated) return res.status(403).end();
+
+    logInfo('Server restart requested from the admin panel.');
+    res.json({ success: true });
+    // 75 = restart code, index.js starts the server again
+    setTimeout(() => process.exit(75), 500);
+});
+
 router.get('/addToBanlist', (req, res) => {
     if (!req.session.isAdminAuthenticated) return;
 
-    const ipAddress = req.query.ip;
+    const ipAddress = String(req.query.ip || '').replace(/\s+/g, '');
+    if (!ipAddress) return res.status(400).json({ success: false, message: 'No IP address given.' });
     const location = 'Unknown';
     const date = Date.now();
     const reason = req.query.reason;
@@ -437,10 +456,9 @@ router.get('/static_data', (req, res) => {
 });
 
 router.get('/server_time', (req, res) => {
-    const serverTime = new Date(); // Get current server time
-    const serverTimeUTC = new Date(serverTime.getTime() - (serverTime.getTimezoneOffset() * 60000)); // Adjust server time to UTC
     res.json({
-        serverTime: serverTimeUTC,
+        serverTime: new Date(),
+        timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone
     });
 });
 
@@ -480,7 +498,7 @@ router.get('/log_fmlist', (req, res) => {
         return;
     }
 
-    const clientIp = req.headers['x-forwarded-for'] || req.connection.remoteAddress;
+    const clientIp = helpers.getClientIp(req);
     const txId = dataHandler.dataToSend.txInfo.id; // Extract the ID
 
     if (!canLog(txId)) {

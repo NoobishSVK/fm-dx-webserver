@@ -164,20 +164,18 @@
               <h2 class="show-phone">
                 <div class="data-pty color-4"></div>
               </h2>
-              <h3 style="margin-top:0;margin-bottom:0;" class="text-color-default flex-center">
+              <h3 style="margin-top:0;margin-bottom:0;gap: 18px;" class="text-color-default flex-center">
                 <span class="data-tp">TP</span>
-                <span style="margin-left: 15px;" class="data-ta">TA</span>
-                <div style="display:inline-block">
-                  <span style="margin-left: 20px;display: block;margin-top: 2px;" class="data-flag"></span>
-                </div>
-                <span class="pointer stereo-container" style="position: relative; margin-left: 20px;" role="button" aria-label="Stereo / Mono toggle" tabindex="0">
+                <span class="data-ta">TA</span>
+                <div style="display:inline-block; width: 25px;" class="data-flag text-center"></div>
+                <span class="pointer stereo-container" style="position: relative;" role="button" aria-label="Stereo / Mono toggle" tabindex="0">
                   <div class="circle-container">
                     <div class="circle data-st circle1"></div>
                     <div class="circle data-st circle2"></div>
                   </div>
                   <span class="overlay tooltip" data-tooltip="Stereo / Mono toggle. <br><strong>Click to toggle."></span>
                 </span>
-                <span style="margin-left: 15px;" class="data-ms">MS</span>
+                <span class="data-ms">MS</span>
               </h3>
             </div>
           </div>
@@ -427,14 +425,14 @@
       <div class="flex-container flex-column flex-phone flex-phone-column" style="height: calc(100%);">
         <div class="popup-header hover-brighten flex-center">
           <p class="color-4" style="margin: 0; padding-left: 10px;">Chat • <span style="color: #bada55;" id="chat-admin"></span> <strong id="chat-identity-nickname"></strong></p>
+          <button id="chat-clear" class="tooltip" data-tooltip="Clear chat history" data-tooltip-placement="bottom" aria-label="Clear chat history" style="display: none; background: none; border: none; color: var(--color-3); font-size: 16px; cursor: pointer; max-width: 24px; margin-left: auto;"><i class="fa-solid fa-trash"></i></button>
           <button class="popup-close">✖</button>
         </div>
         <div class="popup-content text-left flex-container flex-phone flex-column" style="flex: 1;">
           <div style="text-align: center;white-space-collapse: collapse;">
             <div class="flex-phone flex-container flex-center top-10 bottom-10">
               <input type="text" id="chat-nickname" name="chat-nickname" placeholder="Nickname" style="width: 150px;border-radius: 15px 0 0 15px;padding-top:0;padding-bottom:0;border: 2px solid var(--color-4)">
-              <button class="br-0 w-100" style="height: 48px; border-radius: 0 15px 15px 0;margin-left:-3px;" id="chat-nickname-save">Save</button>
-            </div>
+              <button class="br-0 w-100" style="height: 48px; border-radius: 0 15px 15px 0;margin-left:-3px;" id="chat-nickname-save">Save</button>            </div>
           </div>
 
           <div id="chat-chatbox" class="bg-color-1" style="padding: 10px; overflow-y: auto; flex-grow: 1; min-height: 0; flex-basis: 0; min-height: 180px;"></div>
@@ -529,9 +527,11 @@
               <div class="icon tooltip <% if (!publicTuner) { %>active<% } %>" id="dashboard-lock-tune" onClick="toggleLock('#dashboard-lock-tune', 'wT1', 'wT0', 'Unlock Tuner (Password tune)', 'Lock Tuner (Password tune)');" role="button" aria-label="Toggle password lock until restart" tabindex="0" data-tooltip="Toggle password lock<br>Lasts until restart">
                 <i class="fa-solid fa-key"></i>
               </div>
-              <div class="icon tooltip" role="button" aria-label="Go to admin panel" tabindex="0" data-tooltip="Go to admin panel" onClick="window.open('./setup', '_blank').focus();">
-                <i class="fa-solid fa-user"></i>
-              </div>
+              <a href="./setup" target="_blank" class="hover-no-border">
+                <div class="icon tooltip" role="button" aria-label="Go to admin panel" tabindex="0" data-tooltip="Go to admin panel">
+                  <i class="fa-solid fa-user"></i>
+                </div>
+              </a>
               <div class="icon tooltip logout-link" role="button" aria-label="Sign out" tabindex="0" data-tooltip="Sign out">
                 <i class="fa-solid fa-sign-out"></i>
               </div>
@@ -588,7 +588,7 @@
       </div>
     </div>
   </div>
-  <div id="toast-container" aria-live="polite"></div>
+  <div id="toast-container"></div>
   <script src="js/websocket.js"></script>
   <script src="js/webserver.js"></script>
   <% if (!noPlugins) { %>

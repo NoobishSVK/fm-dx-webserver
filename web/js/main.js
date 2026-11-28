@@ -287,7 +287,6 @@ $(document).ready(function () {
     });
 
     initCanvas();
-    initTooltips();
 });
 
 function getServerTime() {
@@ -295,25 +294,15 @@ function getServerTime() {
         url: "./server_time",
         dataType: "json",
         success: function(data) {
-            const serverTimeUtc = data.serverTime;
-            
-            const options = {
+            $("#server-time").text(new Date(data.serverTime).toLocaleString(undefined, {
                 year: 'numeric',
                 month: 'short',
                 day: 'numeric',
                 hour: '2-digit',
                 minute: '2-digit',
-                hour12: false
-            };
-            
-            const serverOptions = {
-                ...options,
-                timeZone: 'Etc/UTC'
-            };
-            
-            const formattedServerTime = new Date(serverTimeUtc).toLocaleString(navigator.language ? navigator.language : 'en-US', serverOptions);
-            
-            $("#server-time").text(formattedServerTime);        
+                hour12: false,
+                timeZone: data.timeZone
+            }));
         },
         error: function(jqXHR, textStatus, errorThrown) {
             console.error("Error fetching server time:", errorThrown);
@@ -345,8 +334,12 @@ function sendPingRequest() {
     
     fetchWithTimeout('./ping', { cache: 'no-store' }, timeoutDuration)
     .then(response => {
-        const endTime = new Date().getTime();
-        const pingTime = endTime - startTime;
+        // Resource Timing excludes main-thread lag; fall back to wall clock if the entry is missing
+        const timing = performance.getEntriesByName(response.url).pop();
+        performance.clearResourceTimings();
+        const pingTime = timing && timing.responseStart > 0
+            ? Math.round(timing.responseStart - timing.requestStart)
+            : new Date().getTime() - startTime;
         $('#current-ping').text(`Ping: ${pingTime}ms`);
         pingTimeLimit = false;
     })
@@ -847,7 +840,7 @@ function findOnMaps() {
     frequency > 74 ? frequency = frequency.toFixed(1) : null;
     
     var url = `https://maps.fmdx.org/#qth=${longitude},${latitude}&freq=${frequency}&findPi=${pi}`;
-    window.open(url, "_blank");
+    $('<a>', {href: url, target: '_blank', rel: 'noopener'})[0].click();
 }
 
 
@@ -938,9 +931,9 @@ function buildAltTxList(txList) {
         outString += `<div class="panel-100-real m-0 hover-brighten no-bg-phone m-0 br-0 p-10" style="min-height: 72px;padding-left: 20px;">
               <div id="data-station-container-${i}" style="display: block;" class="text-left" data-score="${tx.score}">
                 <h2 style="margin-top: 0;" class="mb-0">
-                  <span id="data-station-name-${i}">${tx.station.replace("R.", "Radio ").replace(/%/g, '%25')}</span>
+                  <span id="data-station-name-${i}">${escapeHTML(tx.station.replace("R.", "Radio "))}</span>
                 </h2>
-                <span id="data-station-city-${i}" style="font-size: 16px;">${tx.name}</span> <span class="text-small">[<span id="data-station-itu-${i}">${tx.itu}</span>]</span>
+                <span id="data-station-city-${i}" style="font-size: 16px;">${escapeHTML(tx.name)}</span> <span class="text-small">[<span id="data-station-itu-${i}">${tx.itu}</span>]</span>
                 <span class="text-small" style="opacity: 0.8;">
                   <span style="margin-left: 20px;">&nbsp;</span>
                   <span id="data-station-erp">${tx.erp}</span> kW [<span id="data-station-pol">${tx.pol.toUpperCase()}</span>] <span class="text-gray">•</span> <span id="data-station-distance">${tx.distanceKm.toFixed(0)} km</span> <span class="text-gray">•</span> <span id="data-station-azimuth">${tx.azimuth.toFixed(0)}°</span>
@@ -960,7 +953,10 @@ function updateTextIfChanged($element, newText) {
 function updateHtmlIfChanged($element, newHtml) {
     if ($element.html() !== newHtml) {
         $element.html(newHtml);
+        return true;
     }
+
+    return false;
 }
 
 function updateDatasetValIfChanged($element, dataLabel, newVal) {
@@ -1013,9 +1009,17 @@ const updateDataElements = throttle(function(parsedData) {
         $flagDesktopCointainer.css('background-color', 'var(--color-1-transparent)');
     }
     
-    $('.data-flag').html(`<i title="${parsedData.country_name}" class="flag-sm flag-sm-${parsedData.country_iso}"></i>`);
-    $('.data-flag-big').html(`<i title="${parsedData.country_name}" class="flag-md flag-md-${parsedData.country_iso}"></i>`);
-    
+    const $flag = $('.data-flag');
+
+    if (updateHtmlIfChanged(
+        $flag,
+        parsedData.country_iso !== 'UN'
+            ? `<img src="../images/flags/${parsedData.country_iso}.svg" data-tooltip="${parsedData.country_name} - ECC ${(parsedData.ecc).toString(16).toUpperCase()}" class="tooltip">`
+            : ''
+    )) {
+        initTooltips($flag.find('.tooltip'));
+    }
+
     $dataAntInput.val($('.data-ant li[data-value="' + parsedData.ant + '"]').first().text());
     if (typeof parsedData.agc !== 'undefined') {
         $dataAgcInput.val($('.data-agc li[data-value="' + parsedData.agc + '"]').first().text());
@@ -1028,7 +1032,7 @@ const updateDataElements = throttle(function(parsedData) {
     }
     
     if (parsedData.txInfo.tx.length > 1) {
-        updateTextIfChanged($('#data-station-name'), parsedData.txInfo.tx.replace(/%/g, '%25'));
+        updateTextIfChanged($('#data-station-name'), parsedData.txInfo.tx);
         updateTextIfChanged($('#data-station-erp'), parsedData.txInfo.erp);
         updateTextIfChanged($('#data-station-city'), parsedData.txInfo.city);
         updateTextIfChanged($('#data-station-itu'), parsedData.txInfo.itu);
@@ -1196,89 +1200,6 @@ function showTunerDescription() {
         $('.dashboard-panel-plugin-list').slideToggle(300);
     }
 }
-
-function initTooltips(target = null) {
-    // Define scope: all tooltips or specific one if target is provided
-    const tooltips = target ? $(target) : $('.tooltip');
-    
-    // Unbind existing event handlers before rebinding to avoid duplication
-    tooltips.off('mouseenter mouseleave');
-    
-    tooltips.hover(function () {
-        if ($(this).closest('.popup-content').length) {
-            return;
-        }
-        
-        var tooltipText = $(this).data('tooltip');
-        var placement = $(this).data('tooltip-placement') || 'top'; // Default to 'top'
-        
-        // Clear existing timeouts
-        $(this).data('timeout', setTimeout(() => {
-            $('.tooltip-wrapper').remove();
-            
-            var tooltip = $(`
-                <div class="tooltip-wrapper">
-                    <div class="tooltiptext">${tooltipText}</div>
-                </div>
-            `);
-                $('body').append(tooltip);
-                
-                var tooltipEl = $('.tooltiptext');
-                var tooltipWidth = tooltipEl.outerWidth();
-                var tooltipHeight = tooltipEl.outerHeight();
-                var targetEl = $(this);
-                var targetOffset = targetEl.offset();
-                var targetWidth = targetEl.outerWidth();
-                var targetHeight = targetEl.outerHeight();
-                
-                // Compute position
-                var posX, posY;
-                switch (placement) {
-                    case 'bottom':
-                    posX = targetOffset.left + targetWidth / 2 - tooltipWidth / 2;
-                    posY = targetOffset.top + targetHeight + 10;
-                    break;
-                    case 'left':
-                    posX = targetOffset.left - tooltipWidth - 10;
-                    posY = targetOffset.top + targetHeight / 2 - tooltipHeight / 2;
-                    break;
-                    case 'right':
-                    posX = targetOffset.left + targetWidth + 10;
-                    posY = targetOffset.top + targetHeight / 2 - tooltipHeight / 2;
-                    break;
-                    case 'top':
-                    default:
-                    posX = targetOffset.left + targetWidth / 2 - tooltipWidth / 2;
-                    posY = targetOffset.top - tooltipHeight - 10;
-                    break;
-                }
-                
-                // Apply positioning
-                tooltipEl.css({ top: posY, left: posX, opacity: 1 });
-
-                // For touchscreen devices
-                if ((/Mobi|Android|iPhone|iPad|iPod|Opera Mini/i.test(navigator.userAgent)) && ('ontouchstart' in window || navigator.maxTouchPoints)) {
-                    setTimeout(() => { $('.tooltiptext').remove(); }, 5000);
-                }
-                
-            }, 300));
-        }, function () {
-            clearTimeout($(this).data('timeout'));
-            
-            setTimeout(() => {
-                $('.tooltip-wrapper').fadeOut(300, function () {
-                    $(this).remove(); 
-                });
-            }, 100); 
-        });
-        
-        $('.popup-content').off('mouseenter').on('mouseenter', function () {
-            clearTimeout($('.tooltip').data('timeout'));
-            $('.tooltip-wrapper').fadeOut(300, function () {
-                $(this).remove(); 
-            });
-        });
-    }
     
     function fillPresets() {
         let hasAnyPreset = false;

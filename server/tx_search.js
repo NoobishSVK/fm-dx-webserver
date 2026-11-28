@@ -1,4 +1,3 @@
-const fetch = require('node-fetch');
 const { serverConfig } = require('./server_config');
 const consoleCmd = require('./console');
 
@@ -48,6 +47,7 @@ if (serverConfig.identification.gpsMode) {
     setTimeout(() => {
         const websocket = new WebSocket(externalWsUrl);
         consoleCmd.logInfo('Set up GPS websocket for lat/lon');
+        websocket.on('error', (err) => consoleCmd.logWarn('GPS websocket error: ' + err.message));
         // Event listener to receive data
         websocket.on('message', (data) => {
             try {
@@ -421,5 +421,6 @@ function deg2rad(deg) {
 }
 
 module.exports = {
+    getLocalDb: () => localDb,
     fetchTx
 };

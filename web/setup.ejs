@@ -53,6 +53,9 @@
                         <div class="icon tooltip" id="submit-config" role="button" aria-label="Save settings" tabindex="0" data-tooltip="Save settings" onclick="submitConfig()">
                             <i class="fa-solid fa-save"></i>
                         </div>
+                        <div class="icon tooltip" id="restart-server" role="button" aria-label="Restart server" tabindex="0" data-tooltip="Restart server">
+                            <i class="fa-solid fa-rotate-right"></i>
+                        </div>
                         <div class="icon tooltip logout-link" role="button" aria-label="Sign out" tabindex="0" data-tooltip="Sign out">
                             <i class="fa-solid fa-sign-out"></i>
                         </div>
@@ -71,26 +74,24 @@
             <div class="panel-full tab-content no-bg m-0" id="dashboard" role="tabpanel">
                 <h2>Dashboard</h2>
 
-                <div class="flex-container">
-                    <div class="panel-33 p-20">
+                <div class="dashboard-grid">
+                    <div class="panel-33 stat-card span-2">
                         <span class="text-medium-big color-5"><%= onlineUsers %></span>
-                        <p>Online users</p>
+                        <p class="m-0">Online users</p>
                     </div>
 
-                    <div class="panel-33 p-20">
+                    <div class="panel-33 stat-card span-2">
                         <span class="text-medium-big color-5"><%= memoryUsage %></span>
-                        <span class="text-small color-4" style="display: block; font-size: 1em; font-weight: 600; line-height: 0;">(<%= memoryHeap %> heap)</span>
-                        <p>Memory usage</p>
+                        <span class="text-small color-4">(<%= memoryHeap %> heap)</span>
+                        <p class="m-0">Memory usage</p>
                     </div>
 
-                    <div class="panel-33 p-20">
+                    <div class="panel-33 stat-card span-2">
                         <span class="text-medium-big color-5"><%= processUptime %></span>
-                        <p >Uptime</p>
+                        <p class="m-0">Uptime</p>
                     </div>
-                </div>
 
-                <div class="flex-container">
-                    <div class="panel-100-real p-bottom-20" style="overflow-x: auto;">
+                    <div class="panel-75 p-bottom-20 span-4" style="overflow-x: auto;">
                         <h3>Current users</h3>
                         <table class="table-big">
                             <thead>
@@ -106,8 +107,8 @@
                                     <% connectedUsers.forEach(user => { %>
                                         <tr>
                                             <td>
-                                                <a href="https://dnschecker.org/ip-location.php?ip=<%= user.ip.replace('::ffff:', '') %>" target="_blank">
-                                                  <%= user.ip.replace('::ffff:', '') %>
+                                                <a href="https://iplocation.io/ip/<%= user.ip %>" target="_blank">
+                                                  <%= user.ip %>
                                                 </a>
                                             </td>                                              
                                             <td>
@@ -123,35 +124,31 @@
                                     </tr>
                                 <% } %>
                             </tbody>
-                        </table>    
+                        </table>
                     </div>
-                </div>
-                    
-                <div class="flex-container">
-                    <div class="panel-100-real p-bottom-20">
-                        <h3>Quick settings</h3>
-                        <div class="flex-container flex-center" style="margin: 30px;">
-                            <%- include('_components', {component: 'checkbox', cssClass: '', label: 'Unlocked Tuner', id: 'publicTuner'}) %>
-                            <%- include('_components', {component: 'checkbox', cssClass: '', label: 'Admin lock', id: 'lockToAdmin'}) %><br>
-                        </div>
-        
-                        <%- include('_components', {component: 'text', cssClass: 'w-150 br-15', placeholder: '', label: 'Tune password', id: 'password-tunePass', password: true}) %>
-                        <%- include('_components', {component: 'text', cssClass: 'w-150 br-15', placeholder: '', label: 'Admin password', id: 'password-adminPass', password: true}) %><br>
-                    </div>
-                </div>
 
-                <div class="flex-container">
-                    <div class="panel-100-real p-bottom-20 bottom-20">
+                    <div class="panel-33 p-bottom-20 span-2">
+                        <h3>Quick settings</h3>
+                        <div class="flex-container flex-center" style="margin: 10px;">
+                            <%- include('_components', {component: 'checkbox', cssClass: '', label: 'Unlocked Tuner', id: 'publicTuner'}) %>
+                            <%- include('_components', {component: 'checkbox', cssClass: '', label: 'Admin lock', id: 'lockToAdmin'}) %>
+                        </div>
+                        <%- include('_components', {component: 'text', cssClass: 'w-150 br-15', placeholder: '', label: 'Tune password', id: 'password-tunePass', password: true}) %>
+                        <%- include('_components', {component: 'text', cssClass: 'w-150 br-15', placeholder: '', label: 'Admin password', id: 'password-adminPass', password: true}) %>
+                    </div>
+
+                    <div class="panel-100-real p-bottom-20 log-panel span-6">
+                        <h3>Connection log</h3>
+                        <div class="connection-log br-5 p-10 text-small text-left top-10" id="connection-log">
+                            <% connectionLog.forEach(line => { %><pre class="m-0" style="white-space:pre-wrap;"><%= line %></pre><% }); %>
+                            <% if (connectionLog.length === 0) { %><p class="m-0">No connections yet.</p><% } %>
+                        </div>
+                        <a href="./connectionlog.txt" class="connection-log-download text-small"><i class="fa-solid fa-download"></i> Download log</a>
+                    </div>
+
+                    <div class="panel-100-real log-panel span-6">
                         <h3>Console</h3>
-                        <% if (consoleOutput && consoleOutput.length > 0) { %>
-                            <div class="panel-100 auto br-5 p-10 text-small text-left top-10" id="console-output">
-                                <% consoleOutput.forEach(function(log) { %>
-                                    <pre class="m-0" style="white-space:pre-wrap;"><%= log %></pre>
-                                <% }); %>
-                            </div>
-                        <% } else { %>
-                            <p>No console output available.</p>
-                        <% } %>
+                        <div class="p-10 text-small text-left top-10" id="console-output"></div>
                     </div>
                 </div>
             </div>
@@ -552,13 +549,13 @@
                                     <tr>
                                         <% if (Array.isArray(bannedUser)) { %>
                                             <!-- If it's an array, use its values -->
-                                            <td style="text-align: center !important;"><a href="https://dnschecker.org/ip-location.php?ip=<%= bannedUser[0] %>" target="_blank"><%= bannedUser[0] %></a></td>
+                                            <td style="text-align: center !important;"><a href="https://iplocation.io/ip/<%= bannedUser[0] %>" target="_blank"><%= bannedUser[0] %></a></td>
                                             <td><%= bannedUser[1] %></td>
                                             <td class="text-bold"><%= new Date(parseInt(bannedUser[2])).toLocaleString() %></td> <!-- Assuming the ban date is a timestamp in seconds -->
                                             <td><%= bannedUser[3] %></td>
                                         <% } else { %>
                                             <!-- If it's just an IP address without additional data, show it as is -->
-                                            <td style="text-align: center !important;"><a href="https://dnschecker.org/ip-location.php?ip=<%= bannedUser %>" target="_blank"><%= bannedUser %></a></td>
+                                            <td style="text-align: center !important;"><a href="https://iplocation.io/ip/<%= bannedUser %>" target="_blank"><%= bannedUser %></a></td>
                                             <td>Unknown</td>
                                             <td class="text-bold">Unknown</td>
                                             <td>Unknown</td>
@@ -753,6 +750,7 @@
     <script src="js/ver.js"></script>
     <script src="js/toast.js"></script>
     <script src="js/settings.js"></script>
+    <script src="js/tooltip.js"></script>
     <script src="js/dropdown.js"></script>
     <script src="js/setup.js"></script>
     <script src="js/confighandler.js"></script>
