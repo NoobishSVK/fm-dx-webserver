@@ -11,10 +11,17 @@ var AudioSsePlayer = /** @class */ (function () {
         this.EventSource = null;
         this.OnFatal = null;
         this.Failed = false;
+        // Jitter buffer: the server delivers audio in bursts (and the network adds
+        // jitter), so keep a small lead before playing instead of running dry.
+        this.TargetLead = 0.3;   // seconds buffered before (re)starting playback
+        this.MaxLead = 1.5;      // seconds; beyond this, skip ahead to bound latency
+        this.KeepBehind = 10;    // seconds of played audio kept before trimming
+        this.Buffering = true;
+        this.Timer = null;
         var MediaSourceImpl = window.MediaSource || window.ManagedMediaSource;
         this.MediaSource = new MediaSourceImpl();
         this.AudioElement = new Audio();
-        this.AudioElement.autoplay = true;
+        this.AudioElement.autoplay = false;
         this.AudioElement.playsInline = true;
         // Required for ManagedMediaSource (iOS 17.1+) to open.
         this.AudioElement.disableRemotePlayback = true;
@@ -61,9 +68,73 @@ var AudioSsePlayer = /** @class */ (function () {
         this.EventSource.onerror = function (err) {
             _this.Logger.warn("SSE error:", err);
         };
-        this.AudioElement.play().catch(function (err) {
-            _this.Logger.warn("Audio play failed:", err);
+        // play()+pause() inside the click handler unlocks the element for later
+        // programmatic play() (autoplay policy); Tick() starts playback once the
+        // jitter buffer holds TargetLead seconds.
+        var unlock = this.AudioElement.play();
+        this.AudioElement.pause();
+        if (unlock && unlock.catch) {
+            unlock.catch(function (err) {
+                if (err && err.name !== 'AbortError')
+                    _this.Logger.warn("Audio play failed:", err);
+            });
+        }
+        this.AudioElement.addEventListener('waiting', function () {
+            if (!_this.Buffering) {
+                _this.Buffering = true;
+                _this.Logger.log("[Audio] Buffer underrun, rebuffering");
+            }
         });
+        this.Timer = setInterval(this.Tick.bind(this), 100);
+    };
+    AudioSsePlayer.prototype.GetLead = function () {
+        var el = this.AudioElement;
+        if (!el || !this.SourceBuffer)
+            return 0;
+        var ranges;
+        try {
+            ranges = this.SourceBuffer.buffered;
+        }
+        catch (_a) {
+            return 0;
+        }
+        if (!ranges || ranges.length === 0)
+            return 0;
+        return ranges.end(ranges.length - 1) - el.currentTime;
+    };
+    AudioSsePlayer.prototype.Tick = function () {
+        var el = this.AudioElement;
+        if (!el || !this.SourceBuffer)
+            return;
+        var lead = this.GetLead();
+        if (this.Buffering) {
+            if (!el.paused)
+                el.pause();
+            if (lead >= this.TargetLead) {
+                this.Buffering = false;
+                var _this = this;
+                el.play().catch(function (err) {
+                    _this.Logger.warn("Audio play failed:", err);
+                });
+            }
+            return;
+        }
+        // Bound latency: if we fell far behind live (e.g. tab was throttled), skip ahead.
+        if (lead > this.MaxLead) {
+            var ranges = this.SourceBuffer.buffered;
+            el.currentTime = ranges.end(ranges.length - 1) - this.TargetLead;
+        }
+        // Trim played audio so long sessions don't hit the SourceBuffer quota.
+        if (!this.SourceBuffer.updating && this.SourceBuffer.buffered.length > 0) {
+            var start = this.SourceBuffer.buffered.start(0);
+            if (el.currentTime - start > this.KeepBehind * 2) {
+                try {
+                    this.SourceBuffer.remove(start, el.currentTime - this.KeepBehind);
+                }
+                catch (_a) {
+                }
+            }
+        }
     };
     AudioSsePlayer.prototype.ProcessQueue = function () {
         if (!this.SourceBuffer || this.SourceBuffer.updating)
@@ -77,6 +148,17 @@ var AudioSsePlayer = /** @class */ (function () {
             this.SourceBuffer.appendBuffer(chunk);
         }
         catch (err) {
+            if (err && err.name === 'QuotaExceededError' && this.AudioElement) {
+                // Buffer full: free played audio and retry this chunk on updateend.
+                this.Queue.unshift(chunk);
+                try {
+                    var start = this.SourceBuffer.buffered.start(0);
+                    this.SourceBuffer.remove(start, Math.max(start + 0.1, this.AudioElement.currentTime - 1));
+                }
+                catch (_a) {
+                }
+                return;
+            }
             this.Logger.warn("MSE append failed:", err);
         }
     };
@@ -95,6 +177,10 @@ var AudioSsePlayer = /** @class */ (function () {
     AudioSsePlayer.prototype.Reset = function () {
         this.OnFatal = null;
         this.Failed = true;
+        if (this.Timer) {
+            clearInterval(this.Timer);
+            this.Timer = null;
+        }
         if (this.EventSource) {
             this.EventSource.close();
             this.EventSource = null;

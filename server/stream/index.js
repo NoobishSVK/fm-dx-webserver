@@ -105,6 +105,11 @@ function buildCommand(ffmpegPath) {
                     '-f', 'S16_LE',
                     '-r', '48000',
                     '-c', audioChannels,
+                    // Small ALSA period so PCM flows evenly to the encoders.
+                    // The default (often 125 ms periods) makes the stream bursty
+                    // and causes audible stalls in low-buffer MSE playback.
+                    '--period-time=20000',
+                    '--buffer-time=200000',
                     '-t', 'raw'
                 ],
                 ffmpegArgs: []
