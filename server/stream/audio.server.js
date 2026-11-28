@@ -179,7 +179,7 @@ class AudioCodecProviderOpus extends AudioCodecProviderBase {
       "-b:a", this.Bitrate,
       "-application", "audio",
       "-f", "webm",
-      "-cluster_time_limit", "100",
+      "-cluster_time_limit", "40", // small clusters = steady output (100 ms caused ~170 ms bursts)
       "-cluster_size_limit", "200000",
       "-fflags", "+nobuffer", "-flush_packets", "1",
       "pipe:1"
