@@ -93,10 +93,37 @@ function syncAudioCodecDropdowns() {
         .val(getAudioCodecLabel(preferredAudioCodec))
         .attr('data-value', preferredAudioCodec);
     $(".audio-codec-dropdown").toggle(enabled.length > 1);
+    updateAudioInfo();
 }
 
 function getBitrate(codec) {
     return (window.audioBitrates && window.audioBitrates[codec]) || '?';
+}
+
+function formatBitrate(codec) {
+    var raw = String(getBitrate(codec));
+    var match = raw.match(/^(\d+)\s*k$/i);
+    return match ? match[1] + ' kbps' : raw;
+}
+
+// Settings side pane: show the codec/bitrate in use (or that will be used).
+function updateAudioInfo() {
+    var $info = $('#current-audio');
+    if ($info.length === 0)
+        return;
+    var text;
+    if (audioPlayer) {
+        var fallback = (typeof AudioNativeMp3Player !== 'undefined') && audioPlayer instanceof AudioNativeMp3Player;
+        text = 'Audio: ' + getAudioCodecLabel(audioPlayer.Codec) + ' ' + formatBitrate(audioPlayer.Codec)
+            + (fallback ? ' (compatibility mode)' : '');
+    }
+    else if (getEnabledFormats().length === 0) {
+        text = 'Audio: unavailable in this browser';
+    }
+    else {
+        text = 'Audio: ' + getAudioCodecLabel(preferredAudioCodec) + ' ' + formatBitrate(preferredAudioCodec) + ' (stopped)';
+    }
+    $info.text(text);
 }
 
 function createNativeMp3Player() {
@@ -104,6 +131,7 @@ function createNativeMp3Player() {
     audioPlayer = new AudioNativeMp3Player(console);
     audioPlayer.Volume = $('#volumeSlider').val();
     audioPlayer.Start();
+    updateAudioInfo();
 }
 
 function onMsePlaybackFailed(codec, reason) {
@@ -128,6 +156,7 @@ function createPlayer() {
         audioPlayer.OnFatal = onMsePlaybackFailed.bind(null, preferredAudioCodec);
         audioPlayer.Volume = $('#volumeSlider').val();
         audioPlayer.Start();
+        updateAudioInfo();
         return true;
     }
     if (preferredAudioCodec === 'mp3' && canUseNativeMp3()) {
@@ -143,6 +172,7 @@ function destroyPlayer() {
         audioPlayer.Reset();
         audioPlayer = null;
     }
+    updateAudioInfo();
 }
 
 function onPlayButtonClick() {
@@ -182,6 +212,7 @@ function onAudioCodecOptionClick(event) {
         createPlayer();
         $('.playbutton').find('.fa-solid').removeClass('fa-play').addClass('fa-stop');
     }
+    updateAudioInfo();
 }
 
 function logAudioCapabilities() {
