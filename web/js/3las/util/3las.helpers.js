@@ -99,10 +99,12 @@ var WakeLock = /** @class */ (function () {
     }
     WakeLock.prototype.Begin = function () {
         var _this = this;
+        this.Active = true;
         if (this.LockElement == null) {
             try {
                 navigator.wakeLock.request("screen").then(function (obj) {
                     _this.Logger.Log("WakeLock request successful. Lock acquired.");
+                    if (!_this.Active || _this.LockElement) return obj.release(); // Stopped or already locked meanwhile
                     _this.LockElement = obj; // Not an audio/video element
                     console.log("WakeLock request successful.");
                 }, function () {
@@ -127,6 +129,17 @@ var WakeLock = /** @class */ (function () {
                 console.warn("LockElement not a media element or already assigned.");
             }
         }
+    };
+    WakeLock.prototype.End = function () {
+        this.Active = false;
+        var element = this.LockElement;
+        if (!element) return;
+        if (element instanceof HTMLMediaElement) {
+            element.pause();
+            return;
+        }
+        this.LockElement = null;
+        element.release().catch(function () { });
     };
     WakeLock.AddSourceToVideo = function (element, type, dataURI) {
         var source = document.createElement('source');
