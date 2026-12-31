@@ -1,5 +1,6 @@
 let Stream;
 let shouldReconnect = true;
+let retiredAudio = null; // AudioContext of the last stopped stream
 let newVolumeGlobal = 1;
 
 function Init(_ev) {
@@ -8,6 +9,9 @@ function Init(_ev) {
 }
 
 function createStream() {
+    // Closed here and not at Stop, so that meters of other plugins can fall to silence first
+    if (retiredAudio && retiredAudio.state !== 'closed') retiredAudio.close().catch(() => {});
+    retiredAudio = null;
     try {
         const settings = new _3LAS_Settings();
         Stream = new _3LAS(null, settings);
@@ -20,6 +24,7 @@ function createStream() {
 
 function destroyStream() {
     if (Stream) {
+        retiredAudio = Stream.Fallback && Stream.Fallback.Audio;
         Stream.Stop();
         Stream = null;
     }

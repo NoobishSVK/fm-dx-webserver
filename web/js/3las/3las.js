@@ -69,14 +69,14 @@ var _3LAS = /** @class */ (function () {
         // Stream connection watchdog monitors mp3 frames
         console.log("Stream connection watchdog active.");
         let intervalReconnectWatchdog = setInterval(() => {
-            if (Stream) {
+            if (Stream === this) {
                 let endTimeConnectionWatchdog = performance.now();
                 elapsedTimeConnectionWatchdog = endTimeConnectionWatchdog - window.startTimeConnectionWatchdog;
                 //console.log(`Stream frame elapsed time: ${parseInt(elapsedTimeConnectionWatchdog)} ms`);
                 if (elapsedTimeConnectionWatchdog > 2000 && shouldReconnect) {
                     clearInterval(intervalReconnectWatchdog);
                     setTimeout(() => {
-                        clearInterval(intervalReconnectWatchdog);
+                        if (Stream !== this) return; // Stopped or replaced meanwhile
                         console.log("Unstable internet connection detected, reconnecting... (" + parseInt(elapsedTimeConnectionWatchdog) + " ms)");
                         this.Stop();
                         this.Start();
@@ -126,7 +126,6 @@ var _3LAS = /** @class */ (function () {
             // Reset Fallback if it exists
             if (this.Fallback) {
                 this.Fallback.OnSocketDisconnect();
-                this.Fallback.Stop();
                 this.Fallback.Reset();
                 this.Logger.Log("Fallback reset.");
             }
