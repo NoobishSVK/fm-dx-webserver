@@ -530,7 +530,7 @@ wss.on('connection', (ws, request) => {
         }
 
         if (currentUsers === 0 && serverConfig.enableDefaultFreq === true && 
-            serverConfig.autoShutdown !== true && serverConfig.xdrd.wirelessConnection === true) {
+            (serverConfig.autoShutdown !== true || serverConfig.xdrd.wirelessConnection !== true)) { // Auto-shutdown applies to xdrd only
             setTimeout(function() {
                 if (currentUsers === 0) {
                     output.write('T' + Math.round(serverConfig.defaultFreq * 1000) + '\n');
